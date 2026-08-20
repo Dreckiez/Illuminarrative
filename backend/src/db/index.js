@@ -4,7 +4,11 @@ import * as schema from './schema.js';
 import path from 'path';
 
 // Use an absolute path or relative to project root for the SQLite DB file
-const sqlite = new Database(path.resolve(process.cwd(), 'sqlite.db'));
+const dbPath = process.env.NODE_ENV === 'test' 
+  ? ':memory:' 
+  : path.resolve(process.cwd(), 'sqlite.db');
+
+const sqlite = new Database(dbPath);
 
 // Enable WAL mode for better concurrency
 sqlite.pragma('journal_mode = WAL');

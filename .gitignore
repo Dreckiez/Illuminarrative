@@ -13,6 +13,12 @@ README.md
 dist
 dist-ssr
 *.local
+req
+
+# SQLite Database
+*.db
+*.db-shm
+*.db-wal
 
 # Editor directories and files
 .vscode/*

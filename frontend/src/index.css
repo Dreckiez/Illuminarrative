@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+/* Gradion Design System Tokens (Mapped to Tailwind variables) */
+@theme {
+  --color-grad-orange: #FF6B00;
+  --color-grad-orange-hover: #E85F00;
+  --color-grad-orange-light: #FFA861;
+  --color-grad-orange-pale: #FFC391;
+  --color-grad-orange-deep: #3A160A;
+  
+  --color-grad-ink: #231F20;
+  --color-grad-ink-body: #434343;
+  --color-grad-ink-2: #595959;
+  --color-grad-ink-3: #919699;
+  
+  --color-grad-line: #BAB7B1;
+  --color-grad-paper: #F2EEE7;
+  --color-grad-paper-2: #F8F8F8;
+}
+
+body {
+  font-family: "Noto Sans", system-ui, sans-serif;
+  background-color: var(--color-grad-paper-2);
+  color: var(--color-grad-ink);
+}

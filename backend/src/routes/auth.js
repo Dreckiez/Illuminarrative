@@ -21,9 +21,8 @@ router.post('/', async (req, res) => {
         createdAt: new Date(),
       }).run();
     } else {
-      // Update name if different
       if (existing.name !== name) {
-        db.update(users).set({ name }).where(eq(users.email, email)).run();
+        return res.status(401).json({ error: 'Name is not correct for this email.' });
       }
     }
     

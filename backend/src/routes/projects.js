@@ -74,6 +74,96 @@ router.get('/:id', (req, res) => {
   }
 });
 
+import { 
+  uploadBookText, 
+  generateStyle, 
+  generateCharacters, 
+  generatePortraits, 
+  generateChapters, 
+  generateIllustrations 
+} from '../services/gemini.js';
+
+// ... (other imports stay the same, but wait, replace_file_content only replaces the target content, so I'll replace the whole POST /:id/step block and add imports)
+
+async function runPipelineStep(projectId) {
+  try {
+    const project = db.select().from(projects).where(eq(projects.id, projectId)).get();
+    if (!project || project.executionStatus !== 'RUNNING') return;
+    
+    // Parse JSON
+    const characters = project.characters ? JSON.parse(project.characters) : [];
+    const chapters = project.chapters ? JSON.parse(project.chapters) : [];
+    let fileUri = project.geminiFileUri;
+    
+    // 1. STYLE_SET
+    if (project.currentStep === 'CREATED') {
+      if (!fileUri) {
+        fileUri = await uploadBookText(project.id, project.bookText);
+      }
+      
+      const stylePrompt = project.stylePrompt || await generateStyle(fileUri);
+      
+      db.update(projects).set({
+        geminiFileUri: fileUri,
+        stylePrompt,
+        currentStep: 'STYLE_SET',
+        executionStatus: 'IDLE'
+      }).where(eq(projects.id, projectId)).run();
+    }
+    
+    // 2. CHARACTERS_GENERATED
+    else if (project.currentStep === 'STYLE_SET') {
+      const generatedChars = await generateCharacters(fileUri, project.stylePrompt);
+      
+      db.update(projects).set({
+        characters: JSON.stringify(generatedChars),
+        currentStep: 'CHARACTERS_GENERATED',
+        executionStatus: 'IDLE'
+      }).where(eq(projects.id, projectId)).run();
+    }
+    
+    // 3. PORTRAITS_GENERATED
+    else if (project.currentStep === 'CHARACTERS_GENERATED') {
+      const updatedChars = await generatePortraits(project.id, characters, project.stylePrompt);
+      
+      db.update(projects).set({
+        characters: JSON.stringify(updatedChars),
+        currentStep: 'PORTRAITS_GENERATED',
+        executionStatus: 'IDLE'
+      }).where(eq(projects.id, projectId)).run();
+    }
+    
+    // 4. CHAPTERS_GENERATED
+    else if (project.currentStep === 'PORTRAITS_GENERATED') {
+      const generatedChapters = await generateChapters(fileUri, characters, project.stylePrompt);
+      
+      db.update(projects).set({
+        chapters: JSON.stringify(generatedChapters),
+        currentStep: 'CHAPTERS_GENERATED',
+        executionStatus: 'IDLE'
+      }).where(eq(projects.id, projectId)).run();
+    }
+    
+    // 5. DONE (Illustrations)
+    else if (project.currentStep === 'CHAPTERS_GENERATED') {
+      const updatedChapters = await generateIllustrations(project.id, chapters, characters, project.stylePrompt);
+      
+      db.update(projects).set({
+        chapters: JSON.stringify(updatedChapters),
+        currentStep: 'DONE',
+        executionStatus: 'IDLE'
+      }).where(eq(projects.id, projectId)).run();
+    }
+    
+  } catch (error) {
+    console.error(`Pipeline step failed for project ${projectId}:`, error);
+    db.update(projects).set({
+      executionStatus: 'FAILED',
+      lastError: error.message || 'An unknown error occurred during generation'
+    }).where(eq(projects.id, projectId)).run();
+  }
+}
+
 // POST /projects/:id/step: Trigger next pipeline step (Scaffold)
 router.post('/:id/step', async (req, res) => {
   try {
@@ -94,25 +184,23 @@ router.post('/:id/step', async (req, res) => {
       // If > 2 mins, we assume it crashed and allow the retry to proceed
     }
     
-    // Lock the step
-    db.update(projects).set({ 
+    // Check if optional style is provided on step 1
+    const { customStylePrompt } = req.body || {};
+    const updateData = {
       executionStatus: 'RUNNING',
       stepStartedAt: new Date(),
       lastError: null
-    }).where(eq(projects.id, project.id)).run();
+    };
     
-    // Return immediately so frontend can poll. 
-    // In a real implementation, we would spawn a background worker or async function here
-    // to actually call Gemini. We will build that in Phase 3.
+    if (customStylePrompt && project.currentStep === 'CREATED') {
+      updateData.stylePrompt = customStylePrompt;
+    }
     
-    // Async worker simulation for now
-    setTimeout(() => {
-      // Dummy success after 2 seconds (to be replaced by real Gemini API calls)
-      db.update(projects).set({ 
-        executionStatus: 'IDLE',
-        currentStep: 'STYLE_SET' // Hardcoded for scaffold testing
-      }).where(eq(projects.id, project.id)).run();
-    }, 2000);
+    // Lock the step
+    db.update(projects).set(updateData).where(eq(projects.id, project.id)).run();
+    
+    // Execute async background worker immediately without awaiting
+    runPipelineStep(project.id);
     
     res.json({ success: true, message: 'Step started' });
     

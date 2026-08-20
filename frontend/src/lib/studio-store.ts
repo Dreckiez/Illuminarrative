@@ -202,6 +202,7 @@ export async function runStep(id: string, step: StepId, customStylePrompt?: stri
     await fetch(`/api/projects/${id}/step`, {
       method: "POST",
       headers: getHeaders(),
+      body: customStylePrompt ? JSON.stringify({ customStylePrompt }) : undefined
     });
     // Immediately fetch to get updated RUNNING status
     await fetchProjectById(id);

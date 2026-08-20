@@ -249,8 +249,14 @@ async function pollProject(id: string) {
   setTimeout(poll, 3000);
 }
 
-export function resetStep(id: string) {
-  // In a real app, this might call a backend endpoint to force reset FAILED state.
-  // For now, we just fetch the latest state from the backend.
-  fetchProjectById(id);
+export async function resetStep(id: string) {
+  try {
+    await fetch(`/api/projects/${id}/reset`, {
+      method: "POST",
+      headers: getHeaders(),
+    });
+  } catch (error) {
+    console.error("Failed to reset step", error);
+  }
+  await fetchProjectById(id);
 }

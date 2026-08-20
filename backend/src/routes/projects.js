@@ -47,7 +47,11 @@ router.post('/', (req, res) => {
     }).run();
     
     const newProject = db.select().from(projects).where(eq(projects.id, id)).get();
-    res.json(newProject);
+    res.json({
+      ...newProject,
+      characters: newProject.characters ? JSON.parse(newProject.characters) : [],
+      chapters: newProject.chapters ? JSON.parse(newProject.chapters) : []
+    });
   } catch (error) {
     console.error('Error creating project:', error);
     res.status(500).json({ error: 'Internal server error' });
@@ -159,9 +163,43 @@ async function runPipelineStep(projectId) {
     console.error(`Pipeline step failed for project ${projectId}:`, error);
     db.update(projects).set({
       executionStatus: 'FAILED',
-      lastError: error.message || 'An unknown error occurred during generation'
+      lastError: humanizeError(error)
     }).where(eq(projects.id, projectId)).run();
   }
+}
+
+/**
+ * Converts raw API/SDK errors into short, user-friendly messages.
+ */
+function humanizeError(error) {
+  const msg = error?.message || String(error);
+
+  if (msg.includes('API_KEY_INVALID') || msg.includes('API key not valid')) {
+    return 'The Gemini API key is invalid or expired. Please check your GEMINI_API_KEY in the backend .env file and restart the server.';
+  }
+  if (msg.includes('QUOTA_EXCEEDED') || msg.includes('429') || msg.includes('Resource has been exhausted')) {
+    return 'API rate limit reached. Please wait a minute and retry.';
+  }
+  if (msg.includes('PERMISSION_DENIED')) {
+    return 'Permission denied. Your API key may not have access to this model.';
+  }
+  if (msg.includes('NOT_FOUND') || msg.includes('404')) {
+    return 'The requested AI model was not found. It may be unavailable in your region or API plan.';
+  }
+  if (msg.includes('DEADLINE_EXCEEDED') || msg.includes('timeout')) {
+    return 'The request timed out. The AI service may be under heavy load — please retry.';
+  }
+  if (msg.includes('fetch') || msg.includes('ECONNREFUSED') || msg.includes('ENOTFOUND')) {
+    return 'Could not connect to the Gemini API. Check your internet connection and try again.';
+  }
+
+  // Fallback: strip the SDK prefix for cleaner display
+  const cleaned = msg
+    .replace(/\[GoogleGenerativeAI Error\]:\s*/i, '')
+    .replace(/Error fetching from https:\/\/[^\s:]+:\s*/i, '')
+    .slice(0, 200);
+
+  return cleaned || 'An unexpected error occurred during generation. Please retry.';
 }
 
 // POST /projects/:id/step: Trigger next pipeline step (Scaffold)
@@ -206,6 +244,36 @@ router.post('/:id/step', async (req, res) => {
     
   } catch (error) {
     console.error('Error starting step:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// POST /projects/:id/reset: Reset a failed or stuck step so user can retry
+router.post('/:id/reset', (req, res) => {
+  try {
+    const project = db.select().from(projects).where(eq(projects.id, req.params.id)).get();
+    if (!project || project.userEmail !== req.userEmail) {
+      return res.status(404).json({ error: 'Project not found' });
+    }
+    
+    if (project.executionStatus !== 'FAILED' && project.executionStatus !== 'RUNNING') {
+      return res.status(400).json({ error: 'Step is not in a failed or stuck state.' });
+    }
+    
+    db.update(projects).set({
+      executionStatus: 'IDLE',
+      lastError: null,
+      stepStartedAt: null
+    }).where(eq(projects.id, project.id)).run();
+    
+    const updated = db.select().from(projects).where(eq(projects.id, project.id)).get();
+    res.json({
+      ...updated,
+      characters: updated.characters ? JSON.parse(updated.characters) : [],
+      chapters: updated.chapters ? JSON.parse(updated.chapters) : []
+    });
+  } catch (error) {
+    console.error('Error resetting step:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });

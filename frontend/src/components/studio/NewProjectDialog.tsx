@@ -24,7 +24,7 @@ export function NewProjectDialog({
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
-  onCreate: (title: string, text: string) => void;
+  onCreate: (title: string, text: string) => void | Promise<void>;
 }) {
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
@@ -99,7 +99,7 @@ export function NewProjectDialog({
     }
   }
 
-  function submit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
     const next: { title?: string; text?: string } = {};
     if (!title.trim()) next.title = "A project title is required.";
@@ -108,8 +108,8 @@ export function NewProjectDialog({
       next.text = "Paste or upload the book text (at least 40 characters).";
     setErrors(next);
     if (Object.keys(next).length) return;
-    onCreate(title.trim(), text.trim());
-    reset();
+    await onCreate(title.trim(), text.trim());
+    // reset() is called automatically via onOpenChange when dialog closes
   }
 
   return (

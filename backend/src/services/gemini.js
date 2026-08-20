@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { GoogleAIFileManager } from '@google/generative-ai/server';
 import fs from 'fs/promises';
@@ -8,7 +9,7 @@ import crypto from 'crypto';
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 const fileManager = new GoogleAIFileManager(process.env.GEMINI_API_KEY);
 
-const TEXT_MODEL = 'gemini-1.5-flash';
+const TEXT_MODEL = 'gemini-flash-latest';
 const IMAGE_MODEL = 'nano-banana'; // The current image model from requirements
 
 /**

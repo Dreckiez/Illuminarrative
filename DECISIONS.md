@@ -1,0 +1,2 @@
+## 1. File API vs. Chat Session (AI Override)
+Gemini 3.1 Pro wanted to use `startChat()` to chain book context across pipeline steps, arguing it was faster to set up. But I think feeding a massive book string into chat history on every single step would balloon token usage and crawl to a halt. So I decided to use the Gemini File API: uploading the text once to get a `file_uri` and passing that reference forward. Cost: added a quick polling loop for file activation, but saved massive amounts of tokens and cost.

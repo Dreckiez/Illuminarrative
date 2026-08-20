@@ -97,10 +97,12 @@ export default function Home() {
       <NewProjectDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
-        onCreate={(title, text) => {
-          const id = createProject(title, text);
-          setDialogOpen(false);
-          void navigate(`/projects/${id}`);
+        onCreate={async (title, text) => {
+          const id = await createProject(title, text);
+          if (id) {
+            setDialogOpen(false);
+            navigate(`/projects/${id}`);
+          }
         }}
       />
     </div>

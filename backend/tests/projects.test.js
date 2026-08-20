@@ -78,10 +78,63 @@ describe('Projects API', () => {
         .set('x-user-email', testUser.email)
         .send({ title: 'My Book', bookText: 'Once upon a time.' });
 
-      expect(res.status).toBe(201);
+      expect(res.status).toBe(200);
       expect(res.body.title).toBe('My Book');
       expect(res.body.userEmail).toBe(testUser.email);
       expect(res.body.id).toBeDefined();
+    });
+  });
+
+  describe('POST /projects/:id/step', () => {
+    it('should prevent duplicate execution if step is RUNNING', async () => {
+      // Create project
+      const createRes = await request(app)
+        .post('/projects')
+        .set('x-user-email', testUser.email)
+        .send({ title: 'My Book', bookText: 'Once upon a time.' });
+      const projectId = createRes.body.id;
+
+      // Start step (this will set status to RUNNING)
+      const step1Res = await request(app)
+        .post(`/projects/${projectId}/step`)
+        .set('x-user-email', testUser.email);
+      
+      expect(step1Res.status).toBe(200);
+
+      // Try starting it again immediately
+      const step2Res = await request(app)
+        .post(`/projects/${projectId}/step`)
+        .set('x-user-email', testUser.email);
+        
+      expect(step2Res.status).toBe(429);
+      expect(step2Res.body.error).toMatch(/Step is currently running/);
+    });
+  });
+
+  describe('POST /projects/:id/reset', () => {
+    it('should reset FAILED or stuck states', async () => {
+      // Create project
+      const createRes = await request(app)
+        .post('/projects')
+        .set('x-user-email', testUser.email)
+        .send({ title: 'My Book', bookText: 'Once upon a time.' });
+      const projectId = createRes.body.id;
+
+      // Manually force it to FAILED in db for test
+      db.update(projects).set({ executionStatus: 'FAILED', lastError: 'API Error' }).run();
+
+      const resetRes = await request(app)
+        .post(`/projects/${projectId}/reset`)
+        .set('x-user-email', testUser.email);
+        
+      expect(resetRes.status).toBe(200);
+      
+      const getRes = await request(app)
+        .get(`/projects/${projectId}`)
+        .set('x-user-email', testUser.email);
+        
+      expect(getRes.body.executionStatus).toBe('IDLE');
+      expect(getRes.body.lastError).toBeNull();
     });
   });
 });

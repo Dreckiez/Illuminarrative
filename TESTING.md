@@ -21,3 +21,39 @@ To run all test suites simultaneously in the CI or locally, execute the followin
 ./test.bat
 ```
 *(As we build out Phase 3 with the Gemini API, we will expand this suite to mock the AI generation endpoints.)*
+
+## Test Report (2026-08-20)
+
+```
+Running full-stack tests...
+--- Backend Tests ---
+
+ RUN  v4.1.11 D:/Repo/Illuminarrative/backend
+
+stdout | tests/auth.test.js
+◇ injected env (0) from .env // tip: ◈ secrets for agents [www.dotenvx.com]
+
+stdout | tests/projects.test.js
+◇ injected env (0) from .env // tip: ⌘ custom filepath { path: '/custom/path/.env' }
+
+ ✓ tests/auth.test.js (4 tests) 42ms
+ ✓ tests/projects.test.js (6 tests) 125ms
+
+ Test Files  2 passed (2)
+      Tests  10 passed (10)
+   Start at  20:42:03
+   Duration  915ms (transform 136ms, setup 0ms, import 1.28s, tests 168ms, environment 0ms)
+
+--- Frontend Tests ---
+
+ RUN  v4.1.11 D:/Repo/Illuminarrative/frontend
+
+ ✓ src/tests/studio-store.test.ts (3 tests) 13ms
+ ✓ src/tests/AuthScreen.test.tsx (3 tests) 184ms
+ ✓ src/tests/ProjectDetail.test.tsx (1 test) 79ms
+
+ Test Files  3 passed (3)
+      Tests  7 passed (7)
+   Start at  20:42:05
+   Duration  1.76s (transform 260ms, setup 722ms, import 578ms, tests 276ms, environment 2.79s)
+```

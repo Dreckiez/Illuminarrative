@@ -86,7 +86,9 @@ export async function generateCharacters(fileUri, stylePrompt) {
   ]);
   
   const text = result.response.text();
-  return JSON.parse(text);
+  const parsed = JSON.parse(text);
+  // Enforce max 2 characters server-side
+  return parsed.slice(0, 2);
 }
 
 /**
@@ -225,7 +227,9 @@ export async function generateChapters(fileUri, characters, stylePrompt) {
   ]);
   
   const text = result.response.text();
-  return JSON.parse(text);
+  const parsed = JSON.parse(text);
+  // Enforce max 1 chapter server-side
+  return parsed.slice(0, 1);
 }
 
 /**

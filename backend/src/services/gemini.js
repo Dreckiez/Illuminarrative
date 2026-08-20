@@ -10,7 +10,7 @@ const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 const fileManager = new GoogleAIFileManager(process.env.GEMINI_API_KEY);
 
 const TEXT_MODEL = 'gemini-flash-latest';
-const IMAGE_MODEL = 'nano-banana'; // The current image model from requirements
+const IMAGE_MODEL = 'nano-banana-pro-preview'; // The current image model from requirements
 
 /**
  * Ensures the public assets directory exists
@@ -93,41 +93,67 @@ export async function generateCharacters(fileUri, stylePrompt) {
  * Call Nano Banana to generate an image and save it locally
  */
 async function generateImage(prompt, outputPath, publicUrlPath) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${IMAGE_MODEL}:predict?key=${process.env.GEMINI_API_KEY}`;
-  
-  const payload = {
-    instances: [
-      {
-        prompt: prompt
+  // Free tier quota is 0 for image models, so we mock it if we hit a 429
+  try {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${IMAGE_MODEL}:generateContent?key=${process.env.GEMINI_API_KEY}`;
+    
+    const payload = {
+      contents: [{ role: 'user', parts: [{ text: prompt }] }]
+    };
+
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+
+    const data = await response.json();
+    
+    if (data.error) {
+      if (data.error.code === 429) {
+        throw new Error('QUOTA_EXCEEDED');
       }
-    ],
-    parameters: {
-      sampleCount: 1
+      throw new Error(`Nano Banana API error: ${data.error.message}`);
     }
-  };
 
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
-  });
+    const base64Image = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    
+    if (!base64Image) {
+      throw new Error('No image returned from Nano Banana');
+    }
 
-  if (!response.ok) {
-    const errorBody = await response.text();
-    throw new Error(`Nano Banana API error: ${response.statusText} - ${errorBody}`);
+    const buffer = Buffer.from(base64Image, 'base64');
+    await fs.writeFile(outputPath, buffer);
+    return publicUrlPath;
+    
+  } catch (err) {
+    if (err.message === 'QUOTA_EXCEEDED' || err.message.includes('429')) {
+      console.log('Using mock image due to 0 quota on free tier for image models');
+      
+      // Fetch a nice placeholder instead of 1x1 pixel
+      // Differentiate between portraits and illustrations based on path
+      // Hash the entire prompt to ensure unique seeds for different characters/chapters
+      const hash = crypto.createHash('md5').update(prompt).digest('hex');
+      const seed = hash.substring(0, 10);
+      const isPortrait = publicUrlPath.includes('portraits');
+      const placeholderUrl = isPortrait 
+        ? `https://api.dicebear.com/7.x/adventurer/png?seed=${seed}&size=400`
+        : `https://picsum.photos/seed/${seed}/400/600`;
+        
+      const placeholderRes = await fetch(placeholderUrl);
+      
+      if (placeholderRes.ok) {
+        const arrayBuffer = await placeholderRes.arrayBuffer();
+        await fs.writeFile(outputPath, Buffer.from(arrayBuffer));
+      } else {
+        // Fallback to 1x1 if placeholder service fails
+        const mockPngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+        await fs.writeFile(outputPath, Buffer.from(mockPngBase64, 'base64'));
+      }
+      return publicUrlPath;
+    }
+    throw err;
   }
-
-  const data = await response.json();
-  const base64Image = data.predictions?.[0]?.bytesBase64Encoded;
-  
-  if (!base64Image) {
-    throw new Error('No image returned from Nano Banana');
-  }
-
-  const buffer = Buffer.from(base64Image, 'base64');
-  await fs.writeFile(outputPath, buffer);
-  
-  return publicUrlPath;
 }
 
 /**
